@@ -124,23 +124,24 @@ class ShopifyService:
         return rows[0] if rows else {}
 
     def fetch_daily_revenue(self, report_date: date) -> tuple:
-        """Return total store sales and filtered main-product sales for one day."""
+        """Use Net Sales for November 2026 only; retain other months' basis."""
         access_token = self.refresh_access_token()
         day = report_date.isoformat()
+        field = 'net_sales' if (report_date.year, report_date.month) == (2026, 11) else 'total_sales'
         total = self._shopifyql(
             access_token,
-            f"FROM sales SHOW total_sales SINCE {day} UNTIL {day}",
+            f"FROM sales SHOW {field} SINCE {day} UNTIL {day}",
         )
         ro_system = self._shopifyql(
             access_token,
-            "FROM sales SHOW total_sales "
+            f"FROM sales SHOW {field} "
             "WHERE product_title IS NOT NULL "
             "AND product_variant_sku CONTAINS 'A-JSJ' "
             f"SINCE {day} UNTIL {day}",
         )
         return (
-            Decimal(str(total.get("total_sales") or "0")),
-            Decimal(str(ro_system.get("total_sales") or "0")),
+            Decimal(str(total.get(field) or "0")),
+            Decimal(str(ro_system.get(field) or "0")),
         )
 
     @property

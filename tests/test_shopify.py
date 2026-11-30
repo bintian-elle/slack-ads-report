@@ -39,6 +39,15 @@ class ShopifyServiceTests(unittest.TestCase):
         self.assertEqual(service.refresh_access_token(), "fresh-token")
         self.assertEqual(mock_post.call_count, 1)
 
+    def test_november_2026_uses_net_sales_for_both_scopes(self):
+        service = ShopifyService('example.myshopify.com', 'client', 'secret')
+        service.refresh_access_token = Mock(return_value='token')
+        service._shopifyql = Mock(side_effect=[{'net_sales':'31493.81'}, {'net_sales':'22362.87'}])
+        self.assertEqual(service.fetch_daily_revenue(date(2026,11,16)),
+                         (Decimal('31493.81'), Decimal('22362.87')))
+        for call in service._shopifyql.call_args_list:
+            self.assertIn('SHOW net_sales', call.args[1])
+
     def test_fetches_total_and_ro_system_revenue(self):
         service = ShopifyService("example.myshopify.com", "client", "secret")
         service.refresh_access_token = Mock(return_value="token")

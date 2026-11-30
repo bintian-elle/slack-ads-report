@@ -222,6 +222,10 @@ def validate_actual_pacing_headers(rows: Sequence[Sequence[object]]) -> bool:
     mismatches = []
     for column_index, expected in expected_headers.items():
         actual = _normalized_text(header_row[column_index]) if column_index < len(header_row) else ""
+        if column_index == 5 and actual == 'net shopify revenue(ro system only)':
+            continue
+        if column_index == 6 and actual == 'net shopify revenue':
+            continue
         if actual != expected:
             mismatches.append(f"index {column_index}: expected {expected}, found {actual}")
     if mismatches:
