@@ -484,4 +484,10 @@ def format_slack_report(
         )
     if mtd_summary is not None and 'avg_daily_revenue_to_hit' in mtd_summary:
         lines.append(f"• *Avg Daily Revenue to Hit:* {mtd_summary['avg_daily_revenue_to_hit']}")
+    if (report_date.year, report_date.month) == (2026, 11):
+        lines = [line.replace('*Total Revenue:*', '*Net Revenue:*')
+                 .replace('*RO system Revenue:*', '*RO system Net Revenue:*')
+                 .replace('*MTD Total Revenue:*', '*MTD Net Revenue:*')
+                 .replace('*MTD Total Revenue Pacing:*', '*MTD Net Revenue Pacing:*')
+                 for line in lines]
     return "\n".join(lines)

@@ -13,6 +13,11 @@ class SheetRevenueTargetTests(unittest.TestCase):
         report = format_slack_report(date(2026, 11, 16), [], mtd_summary=summary)
         self.assertTrue(report.endswith('• *Avg Daily Revenue to Hit:* $51,082.21'))
         self.assertNotIn('Reach $1M', report)
+        self.assertIn('*Net Revenue:*', report)
+        self.assertIn('*RO system Net Revenue:*', report)
+        self.assertIn('*MTD Net Revenue:*', report)
+        self.assertIn('*MTD Net Revenue Pacing:*', report)
+        self.assertNotIn('*Total Revenue:*', report)
 
     def test_duplicate_target_fails_instead_of_selecting_wrong_value(self):
         rows = [[label, '1'] for label in MTD_SUMMARY_LABELS]
