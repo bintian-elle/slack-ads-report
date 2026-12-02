@@ -233,6 +233,22 @@ def validate_actual_pacing_headers(rows: Sequence[Sequence[object]]) -> bool:
     return has_chatgpt
 
 
+def monthly_revenue_target(rows: Sequence[Sequence[object]]) -> Optional[str]:
+    """Read the formatted G-column revenue goal from the Budget Plan total."""
+    in_plan = False
+    for row in rows:
+        if any('actual pacing' in _normalized_text(cell) for cell in row[:3]):
+            break
+        if any('budget plan' in _normalized_text(cell) for cell in row[:3]):
+            in_plan = True
+        if in_plan and len(row) > 6 and _normalized_text(row[1]) == 'total':
+            value = str(row[6]).strip()
+            if re.fullmatch(r'\$[\d,]+(?:\.\d{2})?', value):
+                return value.removesuffix('.00')
+            break
+    return None
+
+
 def extract_mtd_summary(rows: Sequence[Sequence[object]]) -> Dict[str, str]:
     """Find the seven formula-driven MTD values by label, not cell address."""
     matches: Dict[str, List[str]] = {
@@ -264,6 +280,9 @@ def extract_mtd_summary(rows: Sequence[Sequence[object]]) -> Dict[str, str]:
         raise LookupError('Multiple Avg Daily Revenue to Hit values found.')
     if targets:
         summary['avg_daily_revenue_to_hit'] = targets[0]
+    budget_target = monthly_revenue_target(rows)
+    if budget_target:
+        summary['monthly_revenue_target'] = budget_target
     followers = [str(row[i + 1]).strip() for row in rows for i, value in enumerate(row)
                  if _normalized_text(value) == 'current facebook followers'
                  and i + 1 < len(row) and str(row[i + 1]).strip()]

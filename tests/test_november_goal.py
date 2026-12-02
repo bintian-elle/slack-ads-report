@@ -24,3 +24,15 @@ class SheetRevenueTargetTests(unittest.TestCase):
         rows.extend([['Avg Daily Revenue to Hit', '$1']] * 2)
         with self.assertRaises(LookupError):
             extract_mtd_summary(rows)
+
+    def test_other_month_uses_budget_plan_total_not_actual_total(self):
+        rows = [['26 December Budget Plan'], ['', 'Total', '', '', '', '', '$1,018,250.00'],
+                ['26 December Actual Pacing'], ['', 'Total', '', '', '', '', '$900,000.00']]
+        rows.extend([[label, '1'] for label in MTD_SUMMARY_LABELS])
+        rows.extend([['Avg Daily Revenue to Hit', '$51,082.21'], ['Current Facebook Followers', '17,932']])
+        report = format_slack_report(date(2026, 12, 16), [], mtd_summary=extract_mtd_summary(rows))
+        self.assertIn('*Current Followers:* 17,932', report)
+        self.assertIn('*MTD Follower Growth:* 1', report)
+        self.assertIn('*Search Spend:*', report)
+        self.assertIn('*Demand Gen Spend:*', report)
+        self.assertTrue(report.endswith('• *Avg Daily Revenue to Hit $1,018,250:* $51,082.21'))

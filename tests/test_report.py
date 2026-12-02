@@ -119,11 +119,11 @@ class ReportServiceTests(unittest.TestCase):
         )
         self.assertIn(
             "• *TikTok Spend:* $10.00 | *ROAS:* 3.00 | "
-            "*Total Impressions:* 12,500 | *CTR:* 2.00%",
+            "*Impressions:* 12,500 | *CTR:* 2.00%",
             report,
         )
         self.assertIn(
-            "• *Google Ads Spend:* $40.00 | *Google Ads ROAS:* 2.00",
+            "• *Google Ads Spend:* $40.00 | *ROAS:* 2.00",
             report,
         )
 

@@ -387,7 +387,7 @@ def format_slack_report(
     if tiktok is None:
         tiktok_line = (
             "• *TikTok Spend:* - | *ROAS:* - | "
-            "*Total Impressions:* - | *CTR:* -"
+            "*Impressions:* - | *CTR:* -"
         )
     else:
         impressions_text = (
@@ -399,16 +399,16 @@ def format_slack_report(
         tiktok_line = (
             f"• *TikTok Spend:* {currency(tiktok.spend)} | "
             f"*ROAS:* {tiktok.roas:.2f} | "
-            f"*Total Impressions:* {impressions_text} | *CTR:* {ctr_text}"
+            f"*Impressions:* {impressions_text} | *CTR:* {ctr_text}"
         )
 
     reddit = row_by_name.get("Reddit")
     if reddit is None:
-        reddit_line = "• *Reddit Spend:* - | *Reddit ROAS:* -"
+        reddit_line = "• *Reddit Spend:* - | *ROAS:* -"
     else:
         reddit_line = (
             f"• *Reddit Spend:* {currency(reddit.spend)} | "
-            f"*Reddit ROAS:* {reddit.roas:.2f}"
+            f"*ROAS:* {reddit.roas:.2f}"
         )
 
     google_rows = [
@@ -434,11 +434,11 @@ def format_slack_report(
         google_revenue = sum((row.revenue for row in google_rows), Decimal("0"))
         google_line = (
             f"• *Google Ads Spend:* {currency(google_spend)} | "
-            f"*Google Ads ROAS:* "
+            f"*ROAS:* "
             f"{calculate_roas(google_revenue, google_spend):.2f}"
         )
     else:
-        google_line = "• *Google Ads Spend:* - | *Google Ads ROAS:* -"
+        google_line = "• *Google Ads Spend:* - | *ROAS:* -"
 
     lines = [
         f"📊 *Bluevua Daily Report {report_date:%m/%d}*",
@@ -449,7 +449,7 @@ def format_slack_report(
         "--------------------------------------------------",
         f"• *RO system Revenue:* {ro_system_text}",
         spend_roas_line("Pmax", "Pmax"),
-        spend_roas_line("Google Search", "Google Search"),
+        spend_roas_line("Search", "Google Search"),
         spend_roas_line("Shopping", "Shopping"),
         meta_line,
         spend_roas_line("Bing", "Bing"),
@@ -457,7 +457,7 @@ def format_slack_report(
          (f" | *Current Followers:* {mtd_summary['current_followers']}" +
           (f"(+{mtd_summary['daily_followers']})" if 'daily_followers' in mtd_summary else '')
           if mtd_summary is not None and 'current_followers' in mtd_summary else '')),
-        spend_roas_line("Google DG", "Google DG"),
+        spend_roas_line("Demand Gen", "Google DG"),
         tiktok_line,
         reddit_line,
         spend_roas_line("ChatGPT", "ChatGPT"),
@@ -483,7 +483,9 @@ def format_slack_report(
             ]
         )
     if mtd_summary is not None and 'avg_daily_revenue_to_hit' in mtd_summary:
-        lines.append(f"• *Avg Daily Revenue to Hit:* {mtd_summary['avg_daily_revenue_to_hit']}")
+        target = mtd_summary.get('monthly_revenue_target')
+        label = f'Avg Daily Revenue to Hit {target}' if target else 'Avg Daily Revenue to Hit'
+        lines.append(f"• *{label}:* {mtd_summary['avg_daily_revenue_to_hit']}")
     if (report_date.year, report_date.month) == (2026, 11):
         lines = [line.replace('*Total Revenue:*', '*Net Revenue:*')
                  .replace('*RO system Revenue:*', '*RO system Net Revenue:*')
