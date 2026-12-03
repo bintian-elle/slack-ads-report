@@ -289,7 +289,8 @@ def extract_mtd_summary(rows: Sequence[Sequence[object]]) -> Dict[str, str]:
     if len(followers) > 1:
         raise LookupError('Multiple Current Facebook Followers values found.')
     if followers:
-        summary['current_followers'] = followers[0]
+        count = followers[0]
+        summary['current_followers'] = f'{int(count):,}' if re.fullmatch(r'[0-9]+', count) else count
     return summary
 
 

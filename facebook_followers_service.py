@@ -6,6 +6,9 @@ import requests
 
 from google_sheets_service import select_budget_pacing_tab, locate_actual_pacing_row, _quoted_range
 
+CURRENT_FOLLOWERS_LABEL = 'Current Facebook Followers'
+MTD_FOLLOWERS_LABEL = 'MTD Follower Growth'
+
 
 def fetch_followers(token, report_date):
     base = 'https://graph.facebook.com/v25.0/'
@@ -36,14 +39,16 @@ def sync_followers(sheets, token, report_date):
     current, daily = fetch_followers(token, report_date)
     tab = select_budget_pacing_tab(sheets.list_tab_titles(), report_date)
     rows = sheets._read_tab_rows(tab)
-    labels = [(r + 1, c) for r, row in enumerate(rows) for c, value in enumerate(row)
-              if str(value).strip().lower() == 'current facebook followers']
-    if len(labels) != 1:
-        raise ValueError('Expected one Current Facebook Followers label')
+    def find_label(label):
+        return [(r + 1, c) for r, row in enumerate(rows) for c, value in enumerate(row)
+                if str(value).strip().casefold() == label.casefold()]
+
+    labels = find_label(CURRENT_FOLLOWERS_LABEL)
+    if len(labels) > 1:
+        raise ValueError('Multiple Current Facebook Followers labels')
     actual_header = locate_actual_pacing_row(rows, report_date.replace(day=1)) - 2
     if len(rows[actual_header]) <= 23 or str(rows[actual_header][23]).strip().lower() not in ('follower', 'followers', 'fb followers', 'new follower', 'new followers'):
         raise ValueError('Unexpected X column header; no follower writes made')
-    row, col = labels[0]
     # Existing summary layout: adjacent value follows label, e.g. AJ:AK.
     def letter(index):
         result = ''
@@ -53,7 +58,25 @@ def sync_followers(sheets, token, report_date):
         return result
     data = [{'range': _quoted_range(tab, f'X{locate_actual_pacing_row(rows, d)}'), 'values': [[value]]}
             for d, value in daily.items()]
-    data.append({'range': _quoted_range(tab, f'{letter(col + 2)}{row}'), 'values': [[current]]})
+    if labels:
+        row, col = labels[0]
+        data.append({'range': _quoted_range(tab, f'{letter(col + 2)}{row}'), 'values': [[current]]})
+    else:
+        growth_labels = find_label(MTD_FOLLOWERS_LABEL)
+        if len(growth_labels) != 1 or growth_labels[0][0] < 2:
+            raise ValueError('Expected one MTD Follower Growth label below the first row')
+        growth_row, col = growth_labels[0]
+        row = growth_row - 1
+        if col in (22, 23):
+            raise ValueError('Follower summary cannot overlap daily follower column X')
+        target = _quoted_range(tab, f'{letter(col + 1)}{row}:{letter(col + 2)}{row}')
+        # FORMULA also sees formulas whose displayed value is empty.
+        response = sheets.session.get(sheets.base_url + '/values/' + quote(target, safe=''),
+                                      params={'valueRenderOption': 'FORMULA'}, timeout=30)
+        existing = sheets._json_response(response, 'followers placement check').get('values', [])
+        if any(value not in (None, '') for cells in existing for value in cells):
+            raise ValueError('Cells above MTD Follower Growth are not empty')
+        data.append({'range': target, 'values': [[CURRENT_FOLLOWERS_LABEL, current]]})
     response = sheets.session.post(sheets.base_url + '/values:batchUpdate',
                                    json={'valueInputOption': 'RAW', 'data': data}, timeout=30)
     sheets._json_response(response, 'followers write')
