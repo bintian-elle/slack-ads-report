@@ -1,6 +1,7 @@
 """Independent Facebook Page follower reads; never replace the Ads token."""
 
 from datetime import datetime, timedelta
+import re
 from urllib.parse import quote
 import requests
 
@@ -61,6 +62,8 @@ def sync_followers(sheets, token, report_date):
     if labels:
         row, col = labels[0]
         data.append({'range': _quoted_range(tab, f'{letter(col + 2)}{row}'), 'values': [[current]]})
+        display = str(rows[row - 1][col + 1]).strip() if len(rows[row - 1]) > col + 1 else ''
+        needs_number_format = re.fullmatch(r'[0-9]{1,3}(?:,[0-9]{3})*', display) is None
     else:
         growth_labels = find_label(MTD_FOLLOWERS_LABEL)
         if len(growth_labels) != 1 or growth_labels[0][0] < 2:
@@ -77,6 +80,21 @@ def sync_followers(sheets, token, report_date):
         if any(value not in (None, '') for cells in existing for value in cells):
             raise ValueError('Cells above MTD Follower Growth are not empty')
         data.append({'range': target, 'values': [[CURRENT_FOLLOWERS_LABEL, current]]})
+        needs_number_format = True
+    if needs_number_format:
+        response = sheets.session.get(sheets.base_url,
+                                      params={'fields': 'sheets(properties(title,sheetId))'}, timeout=30)
+        tabs = sheets._json_response(response, 'followers tab lookup').get('sheets', [])
+        sheet_id = next(s['properties']['sheetId'] for s in tabs if s['properties']['title'] == tab)
+        response = sheets.session.post(sheets.base_url + ':batchUpdate', json={'requests': [{
+            'repeatCell': {
+                'range': {'sheetId': sheet_id, 'startRowIndex': row - 1, 'endRowIndex': row,
+                          'startColumnIndex': col + 1, 'endColumnIndex': col + 2},
+                'cell': {'userEnteredFormat': {'numberFormat': {'type': 'NUMBER', 'pattern': '#,##0'}}},
+                'fields': 'userEnteredFormat.numberFormat',
+            },
+        }]}, timeout=30)
+        sheets._json_response(response, 'followers number format')
     response = sheets.session.post(sheets.base_url + '/values:batchUpdate',
                                    json={'valueInputOption': 'RAW', 'data': data}, timeout=30)
     sheets._json_response(response, 'followers write')

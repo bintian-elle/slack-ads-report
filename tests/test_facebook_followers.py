@@ -55,6 +55,7 @@ class FacebookFollowersTests(unittest.TestCase):
         sheets._json_response.side_effect = lambda response, action: response
         title = "'26 Dec - Budget Pacing'"
         sheets.session.get.side_effect = [{'values': formula_values},
+                                         {'sheets': [{'properties': {'title': '26 Dec - Budget Pacing', 'sheetId': 42}}]},
                                          {'values': [[12]]},
                                          {'values': [['Current Facebook Followers', 17973]]}]
         with patch('facebook_followers_service.fetch_followers', return_value=(17973, {day: 12})):
@@ -68,3 +69,10 @@ class FacebookFollowersTests(unittest.TestCase):
             {'range': title + '!X3', 'values': [[12]]},
             {'range': title + '!AJ4:AK4', 'values': [['Current Facebook Followers', 17973]]},
         ])
+        format_request = sheets.session.post.call_args_list[0].kwargs['json']['requests'][0]['repeatCell']
+        self.assertEqual(format_request['range'], {
+            'sheetId': 42, 'startRowIndex': 3, 'endRowIndex': 4,
+            'startColumnIndex': 36, 'endColumnIndex': 37,
+        })
+        self.assertEqual(format_request['cell']['userEnteredFormat']['numberFormat'],
+                         {'type': 'NUMBER', 'pattern': '#,##0'})
