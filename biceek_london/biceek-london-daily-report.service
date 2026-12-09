@@ -1,0 +1,20 @@
+[Unit]
+Description=Biceek London tracker and private daily report
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/services/biceek-london-daily-report
+ExecStart=/home/ubuntu/work/bintian/slack-ads-report/.venv/bin/python -B /home/ubuntu/services/biceek-london-daily-report/run.py
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/ubuntu/work/anc-data-tools
+UMask=0077
+TimeoutStartSec=10min
+Restart=on-failure
+RestartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true

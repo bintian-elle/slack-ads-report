@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Update only the London tracker, then deliver a private Slack preview."""
+import argparse
+from copy import copy
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+import fcntl
+import json
+import os
+from pathlib import Path
+import sys
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
+
+from report import render, metrics, sheet_values, tracker_rows, validate_sheet
+
+ROOT = Path(__file__).resolve().parent
+DAILY_ROOT = Path("/home/ubuntu/services/biceek-daily-report")
+GOOGLE_ID = "3899167048"
+META_ID = "1517039893602881"
+SHEET_ID = "1jzNRyBTimFRRKi2bf2BNrx4I2Dfmb3N3XpKn1IiRjsI"
+SHEET_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit#gid=0"
+GOOGLE_START = date(2026, 12, 1)  # Shared tracker baseline. Google does not expose the date of creation.
+PACIFIC = ZoneInfo("America/Los_Angeles")
+LONDON = ZoneInfo("Europe/London")
+EASTERN = ZoneInfo("America/New_York")
+
+
+def add(left, right):
+    return tuple(a + b for a, b in zip(left, right))
+
+
+def google_rows(last):
+    from packages.cli import google
+    from packages.core.runtime import Budget, lock
+    from packages.google_ads import queries
+    from packages.google_common.client import Client
+
+    home = google.home()
+    config = google.settings(home)
+    original, connection, path = google.resolve(home, "google-ads", "google-ads.biceek")
+    account = dict(original, external_id=GOOGLE_ID, account_ref="google-ads.biceek-london")
+    fields = ["customer.id", "metrics.cost_micros", "metrics.impressions", "metrics.clicks"]
+    budget = Budget(100, 15)
+    client = Client("google-ads", account, connection, path, home, budget, 2)
+
+    def read(period, daily=False):
+        result = queries.run(client, "reports.query", {
+            "resource": "customer", "period": period, "max_rows": 366 if daily else 1,
+            "fields": fields + (["segments.date"] if daily else []),
+        }, config["query"])
+        if not result["coverage"]["complete"]:
+            raise ValueError("Incomplete London Google report")
+        return result["data"]
+
+    def parse(row):
+        m = row["metrics"]
+        if row["customer"]["id"] != GOOGLE_ID:
+            raise ValueError("Unexpected London Google customer")
+        return metrics(Decimal(m["costMicros"]) / 1_000_000, m["impressions"], m["clicks"])
+
+    rows = {}
+    with lock(home / "state/query.lock", budget):
+        first = GOOGLE_START
+        while first <= last:
+            end = min(first + timedelta(days=366), last + timedelta(days=1))
+            period = {"start": str(first), "end": str(end)}
+            days = read(period, daily=True)
+            total = read(period)
+            daily_total = (Decimal(0), 0, 0)
+            for row in days:
+                day = date.fromisoformat(row["segments"]["date"])
+                if not first <= day < end or day in rows:
+                    raise ValueError("Unexpected or duplicate London Google date")
+                rows[day] = parse(row)
+                daily_total = add(daily_total, rows[day])
+            if len(total) != 1 or daily_total != parse(total[0]):
+                raise ValueError("London Google daily rows do not match account totals")
+            first = end
+        identity = client.identity
+        if identity["currencyCode"] != "USD" or identity["timeZone"] != PACIFIC.key:
+            raise ValueError("Unexpected London Google currency or timezone")
+    return rows
+
+
+def meta_rows(last):
+    from packages.cli import meta_ads
+    from packages.core.runtime import Budget, lock
+    from packages.meta_ads import queries, reports
+    from packages.meta_ads.client import ACCOUNT_FIELDS, Client
+
+    home = meta_ads.home()
+    config = meta_ads.settings(home)
+    account, connection, path = meta_ads.resolve(home, "meta-ads.biceek")
+    budget = Budget(100, 15)
+    registered = Client(account, connection, path, home, budget, 2)
+    with lock(home / "state/query.lock", budget):
+        registered.verify()
+        client = copy(registered)
+        client.account = dict(account, external_id=META_ID, account_ref="meta-ads.biceek-london")
+        client.identity = None
+        client.verify()
+        identity = client.get("act_" + META_ID, {"fields": ACCOUNT_FIELDS + ",created_time"})
+        if identity["account_id"] != META_ID or identity["currency"] != "USD" or identity["timezone_name"] != LONDON.key:
+            raise ValueError("Unexpected London Meta account, currency or timezone")
+        first = datetime.fromisoformat(identity["created_time"]).astimezone(LONDON).date()
+        rows = {}
+        start = first
+        while start <= last:
+            end = min(start + timedelta(days=30), last + timedelta(days=1))
+            data = queries.run(client, "insights.query", {
+                "period": {"start": str(start), "end": str(end)}, "level": "account",
+                "fields": ["spend", "impressions", "clicks", "date_start", "date_stop"],
+                "time_increment": 1, "max_rows": 31,
+            }, config["query"])
+            fetched = list(reports.fetched_rows(data))
+            if not data["coverage"]["complete"] or data.get("partial_error") or len(fetched) != data["count"]:
+                raise ValueError("Incomplete London Meta report")
+            for row in fetched:
+                day = date.fromisoformat(row["date_start"])
+                if row["account_id"] != META_ID or row["date_stop"] != str(day) or not start <= day < end or day in rows:
+                    raise ValueError("Unexpected or duplicate London Meta date")
+                rows[day] = metrics(row["spend"], row["impressions"], row["clicks"])
+            start = end
+    return first, rows
+
+
+def update_sheet(config, values):
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2.service_account import Credentials
+
+    credentials = Credentials.from_service_account_file(
+        config["sheets_credentials"], scopes=["https://www.googleapis.com/auth/spreadsheets"]
+    )
+    session = AuthorizedSession(credentials)
+    base = f"https://sheets.googleapis.com/v4/spreadsheets/{SHEET_ID}/values/"
+    address = base + quote("Sheet1!A1:J", safe="")
+    res = session.get(address, params={"valueRenderOption": "FORMULA"}, timeout=30)
+    if res.status_code != 200:
+        raise RuntimeError(f"London Sheets read failed: HTTP {res.status_code}")
+    validate_sheet(res.json().get("values", []), values)
+    target = base + quote(f"Sheet1!A1:J{len(values)}", safe="")
+    res = session.put(target, params={"valueInputOption": "RAW"}, json={"values": values}, timeout=30)
+    if res.status_code != 200:
+        raise RuntimeError(f"London Sheets write failed: HTTP {res.status_code}")
+    res = session.get(target, params={"valueRenderOption": "UNFORMATTED_VALUE"}, timeout=30)
+    if res.status_code != 200 or res.json().get("values") != values:
+        raise RuntimeError("London Sheets verification failed")
+
+
+def deliver(config, day, payload, state_dir):
+    from daily import BOT_USER, RECIPIENT, Slack, SlackFailure, atomic, read_json
+
+    state_path = state_dir / f"{day}.json"
+    state = read_json(state_path, {})
+    if state.get("status") == "sent":
+        return state["ts"]
+    if state:
+        raise RuntimeError("Uncertain private delivery requires reconciliation")
+    slack = Slack(config["slack_bot_token"])
+    if slack.call("auth.test", {}).get("user_id") != BOT_USER:
+        raise ValueError("Unexpected London report Slack bot")
+    atomic(state_path, {"status": "sending"})
+    try:
+        response = slack.call("chat.postMessage", {"channel": RECIPIENT, **payload,
+                                                   "unfurl_links": False, "unfurl_media": False})
+    except SlackFailure as error:
+        if not error.ambiguous:
+            state_path.unlink()
+        raise
+    if not response["channel"].startswith("D"):
+        raise RuntimeError("Unexpected Slack destination")
+    atomic(state_path, {"status": "sent", "ts": response["ts"], "channel": response["channel"]})
+    return response["ts"]
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=date.fromisoformat)
+    parser.add_argument("--preview", action="store_true", help="Read APIs and render without changing Sheets or Slack")
+    args = parser.parse_args()
+    day = args.date or datetime.now(EASTERN).date() - timedelta(days=1)
+    if day >= min(datetime.now(PACIFIC).date(), datetime.now(LONDON).date()) or day < GOOGLE_START:
+        raise ValueError("London report requires a closed day on both platforms")
+    state_dir = ROOT / "state"
+    state_dir.mkdir(exist_ok=True)
+    with (state_dir / "run.lock").open("a") as run_lock:
+        fcntl.flock(run_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        google = google_rows(day)
+        start, meta = meta_rows(day)
+        if start != GOOGLE_START:
+            raise ValueError("London Meta creation date differs from tracker baseline")
+        rows = tracker_rows(start, day, google, meta)
+        payload = render(rows, SHEET_URL)
+        if args.preview:
+            print(json.dumps(payload, ensure_ascii=False))
+            return
+        sys.path.append(str(DAILY_ROOT))
+        from daily import load_config
+
+        config = load_config()
+        update_sheet(config, sheet_values(rows))
+        print(json.dumps({"date": str(day), "rows": len(rows), "dm_ts": deliver(config, day, payload, state_dir)}))
+
+
+if __name__ == "__main__":
+    main()
