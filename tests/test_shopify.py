@@ -65,12 +65,14 @@ class ShopifyServiceTests(unittest.TestCase):
         service.refresh_access_token = Mock(return_value="token")
         service._shopifyql = Mock(
             side_effect=[
-                {"total_sales": "15028.80"},
-                {"total_sales": "10497.37"},
+                {"net_sales": "15028.80"},
+                {"net_sales": "10497.37"},
             ]
         )
 
-        total, ro_system = service.fetch_daily_revenue(date(2026, 8, 18))
+        total, ro_system = service.fetch_daily_revenue(date(2027, 1, 1))
+        self.assertTrue(all('SHOW net_sales' in call.args[1]
+                            for call in service._shopifyql.call_args_list))
 
         self.assertEqual(total, Decimal("15028.80"))
         self.assertEqual(ro_system, Decimal("10497.37"))

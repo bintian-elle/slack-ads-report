@@ -54,7 +54,7 @@ class ReportServiceTests(unittest.TestCase):
         self.assertIn("• *Meta Spend:* $100.00 | *ROAS:* 5.00", report)
         self.assertIn("*ATC:* $12.00", report)
         self.assertIn("• *Pmax Spend:* - | *ROAS:* -", report)
-        self.assertIn("*RO system Revenue:* -", report)
+        self.assertIn("*RO system Net Revenue:* -", report)
         self.assertIn("--------------------------------------------------", report)
 
     def test_shopify_revenue_and_ro_system_placement(self):
@@ -65,9 +65,9 @@ class ReportServiceTests(unittest.TestCase):
                 ChannelMetrics("RO system", Decimal("0"), Decimal("10497.37")),
             ],
         )
-        self.assertIn("*Total Revenue:* $15,028.80", report)
+        self.assertIn("*Net Revenue:* $15,028.80", report)
         divider = report.index("--------------------------------------------------")
-        ro_system = report.index("• *RO system Revenue:* $10,497.37")
+        ro_system = report.index("• *RO system Net Revenue:* $10,497.37")
         self.assertLess(divider, ro_system)
 
     def test_totals_are_calculated_without_tiktok(self):
@@ -86,7 +86,7 @@ class ReportServiceTests(unittest.TestCase):
             ],
         )
         self.assertIn(
-            "*Total Spend:* $80.00 | *Total Revenue:* $400.00 | *ROAS:* 5.00",
+            "*Total Spend:* $80.00 | *Net Revenue:* $400.00 | *ROAS:* 5.00",
             report,
         )
         self.assertIn("• *TikTok Spend:* - | *ROAS:* -", report)
@@ -114,7 +114,7 @@ class ReportServiceTests(unittest.TestCase):
             ],
         )
         self.assertIn(
-            "*Total Spend:* $90.00 | *Total Revenue:* $450.00 | *ROAS:* 5.00",
+            "*Total Spend:* $90.00 | *Net Revenue:* $450.00 | *ROAS:* 5.00",
             report,
         )
         self.assertIn(
@@ -164,12 +164,12 @@ class ReportServiceTests(unittest.TestCase):
             report.endswith(
                 "--------------------------------------------------\n"
                 "• *MTD Paid Media Spend:* $93,313.83\n"
-                "• *MTD Total Revenue:* $330,581.75\n"
+                "• *MTD Net Revenue:* $330,581.75\n"
                 "• *MTD ROAS:* 3.54\n"
                 "• *Avg Daily Budget Remaining:* $5,848.27\n"
                 "• *MTD Follower Growth:* 0\n"
                 "• *MTD Spend Pacing:* 89.77%\n"
-                "• *MTD Total Revenue Pacing:* 86.09%"
+                "• *MTD Net Revenue Pacing:* 86.09%"
             )
         )
 

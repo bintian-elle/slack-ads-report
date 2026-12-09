@@ -8,8 +8,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
-from shopify_service import uses_net_shopify_sales
-
 
 CAMPAIGN_TYPE_NAMES: Dict[str, str] = {
     "Search": "Google Search",
@@ -446,10 +444,10 @@ def format_slack_report(
         f"📊 *Bluevua Daily Report {report_date:%m/%d}*",
         (
             f"*Total Spend:* {total_spend_text} | "
-            f"*Total Revenue:* {total_revenue_text} | *ROAS:* {total_roas_text}"
+            f"*Net Revenue:* {total_revenue_text} | *ROAS:* {total_roas_text}"
         ),
         "--------------------------------------------------",
-        f"• *RO system Revenue:* {ro_system_text}",
+        f"• *RO system Net Revenue:* {ro_system_text}",
         spend_roas_line("Pmax", "Pmax"),
         spend_roas_line("Search", "Google Search"),
         spend_roas_line("Shopping", "Shopping"),
@@ -470,7 +468,7 @@ def format_slack_report(
             [
                 "--------------------------------------------------",
                 f"• *MTD Paid Media Spend:* {mtd_summary['paid_media_spend']}",
-                f"• *MTD Total Revenue:* {mtd_summary['total_revenue']}",
+                f"• *MTD Net Revenue:* {mtd_summary['total_revenue']}",
                 f"• *MTD ROAS:* {mtd_summary['roas']}",
                 (
                     "• *Avg Daily Budget Remaining:* "
@@ -479,7 +477,7 @@ def format_slack_report(
                 f"• *MTD Follower Growth:* {mtd_summary['follower_growth']}",
                 f"• *MTD Spend Pacing:* {mtd_summary['spend_pacing']}",
                 (
-                    "• *MTD Total Revenue Pacing:* "
+                    "• *MTD Net Revenue Pacing:* "
                     f"{mtd_summary['revenue_pacing']}"
                 ),
             ]
@@ -488,12 +486,6 @@ def format_slack_report(
         target = mtd_summary.get('monthly_revenue_target')
         label = f'Avg Daily Revenue to Hit {target}' if target else 'Avg Daily Revenue to Hit'
         lines.append(f"• *{label}:* {mtd_summary['avg_daily_revenue_to_hit']}")
-    if uses_net_shopify_sales(report_date):
-        lines = [line.replace('*Total Revenue:*', '*Net Revenue:*')
-                 .replace('*RO system Revenue:*', '*RO system Net Revenue:*')
-                 .replace('*MTD Total Revenue:*', '*MTD Net Revenue:*')
-                 .replace('*MTD Total Revenue Pacing:*', '*MTD Net Revenue Pacing:*')
-                 for line in lines]
     if mtd_summary and (pacing_url := mtd_summary.get("pacing_sheet_url")):
         lines.append(f"<{pacing_url}|Pacing Sheet>")
     return "\n".join(lines)
