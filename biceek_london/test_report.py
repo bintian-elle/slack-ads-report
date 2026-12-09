@@ -3,6 +3,7 @@ from decimal import Decimal
 import unittest
 
 from report import TITLE, metrics, render, tracker_rows
+from run import reconcile_meta_period
 from tracker import HEADERS, SHEETS_EPOCH, tracker_updates
 
 
@@ -41,18 +42,28 @@ class TrackerTest(unittest.TestCase):
         self.assertIn((4, 2), checks)
         self.assertTrue(all(row != 4 or col == 2 for row, col in checks))
 
-    def test_native_tracker_table_is_bottom_and_mtd_resets(self):
+    def test_tracker_link_is_bottom_and_mtd_resets(self):
         first = date(2026, 12, 31)
         last = date(2027, 1, 1)
         rows = tracker_rows(first, last, {last: metrics("2.50", 3, 2)}, {first: metrics("11", 17, 1)})
         self.assertEqual(rows[-1][8], Decimal("2.50"))
         payload = render(rows, "https://docs.google.com/spreadsheets/d/london")
         self.assertIn(TITLE, payload["text"])
-        table = payload["blocks"][-1]
-        self.assertEqual(table["type"], "table")
-        self.assertEqual(len(table["rows"]), 2)
-        self.assertEqual(table["rows"][1][0]["text"], str(last))
-        self.assertEqual(len(table["rows"][0]), len(HEADERS))
+        self.assertEqual(len(payload["blocks"]), 2)
+        self.assertEqual(payload["blocks"][-1]["text"]["text"],
+                         "<https://docs.google.com/spreadsheets/d/london|Tracker · Month to date>")
+
+    def test_meta_zero_days_require_matching_account_totals(self):
+        first = date(2026, 12, 1)
+        active = date(2026, 12, 2)
+        end = date(2026, 12, 3)
+        totals = metrics("12.00", 80, 5)
+        rows = {active: totals}
+        with self.assertRaises(ValueError):
+            reconcile_meta_period(rows, first, end, metrics("13.00", 90, 7))
+        self.assertNotIn(first, rows)
+        reconcile_meta_period(rows, first, end, totals)
+        self.assertEqual(rows[first], (Decimal(0), 0, 0))
 
     def test_mtd_roas_is_weighted_and_shows_both_platforms(self):
         day = date(2026, 12, 2)

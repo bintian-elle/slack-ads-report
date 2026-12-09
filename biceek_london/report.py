@@ -1,5 +1,5 @@
 """Render the London tracker and private USD report from verified API rows."""
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 TITLE = "Biceek Test - London Daily Report"
@@ -69,18 +69,10 @@ def render(rows, sheet_url):
         f"*Google MTD ROAS:* {efficiency(weighted_roas(google_mtd))} | "
         f"*Meta MTD ROAS:* {efficiency(weighted_roas(meta_mtd))}",
     ])
-    table = [["Date", "Day of week", "Total Spend", "Google Spend", "Google Impressions",
-              "Google Clicks", "Google ROAS", "Meta Spend", "Meta Impressions", "Meta Clicks", "Meta ROAS"]]
-    for d, gs, gis, gcs, ms, mis, mcs, spent, _, _, groas, mroas in month_rows:
-        table.append([d, date.fromisoformat(d).strftime("%A"), money(spent),
-                      money(gs), f"{gis:,}", f"{gcs:,}", efficiency(groas),
-                      money(ms) if ms is not None else "—", f"{mis:,}" if mis is not None else "—",
-                      f"{mcs:,}" if mcs is not None else "—", efficiency(mroas)])
     return {
         "text": summary + "\n" + sheet_url,
         "blocks": [
             {"type": "section", "text": {"type": "mrkdwn", "text": summary}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"*Tracker · Month to date* · <{sheet_url}|Open full tracker>"}},
-            {"type": "table", "rows": [[{"type": "raw_text", "text": value} for value in row] for row in table]},
+            {"type": "section", "text": {"type": "mrkdwn", "text": f"<{sheet_url}|Tracker · Month to date>"}},
         ],
     }

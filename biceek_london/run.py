@@ -31,6 +31,18 @@ def add(left, right):
     return tuple(a + b for a, b in zip(left, right))
 
 
+def reconcile_meta_period(rows, first, end, total):
+    zero = (Decimal(0), 0, 0)
+    daily_total = zero
+    days = [first + timedelta(days=offset) for offset in range((end - first).days)]
+    for day in days:
+        daily_total = add(daily_total, rows.get(day, zero))
+    if daily_total != total:
+        raise ValueError("London Meta daily rows do not match account totals")
+    for day in days:
+        rows.setdefault(day, zero)
+
+
 def google_rows(last):
     from packages.cli import google
     from packages.core.runtime import Budget, lock
@@ -125,17 +137,22 @@ def meta_rows(last):
         start = first
         while start <= last:
             end = min(start + timedelta(days=30), last + timedelta(days=1))
-            data = queries.run(client, "insights.query", {
-                "period": {"start": str(start), "end": str(end)}, "level": "account",
-                "fields": ["spend", "impressions", "clicks", "date_start", "date_stop", "action_values"],
-                "time_increment": 1, "max_rows": 31,
-            }, config["query"])
-            fetched = list(reports.fetched_rows(data))
-            if not data["coverage"]["complete"] or data.get("partial_error") or len(fetched) != data["count"]:
-                raise ValueError("Incomplete London Meta report")
-            for row in fetched:
+            def read(daily):
+                fields = ["spend", "impressions", "clicks", "date_start", "date_stop"]
+                data = queries.run(client, "insights.query", {
+                    "period": {"start": str(start), "end": str(end)}, "level": "account",
+                    "fields": fields + (["action_values"] if daily else []),
+                    "time_increment": 1 if daily else "all_days", "max_rows": 31 if daily else 1,
+                }, config["query"])
+                fetched = list(reports.fetched_rows(data))
+                if (not data["coverage"]["complete"] or data.get("partial_error")
+                        or len(fetched) != data["count"] or any(row["account_id"] != META_ID for row in fetched)):
+                    raise ValueError("Incomplete or unexpected London Meta report")
+                return fetched
+
+            for row in read(daily=True):
                 day = date.fromisoformat(row["date_start"])
-                if row["account_id"] != META_ID or row["date_stop"] != str(day) or not start <= day < end or day in rows:
+                if row["date_stop"] != str(day) or not start <= day < end or day in rows:
                     raise ValueError("Unexpected or duplicate London Meta date")
                 rows[day] = metrics(row["spend"], row["impressions"], row["clicks"])
                 values = [Decimal(a["value"]) for a in row.get("action_values", [])
@@ -143,6 +160,16 @@ def meta_rows(last):
                 if len(values) > 1:
                     raise ValueError("Duplicate Meta website-purchase attribution")
                 purchases[day] = values[0] if values else Decimal(0)
+            totals = read(daily=False)
+            if totals:
+                row = totals[0]
+                if row["date_start"] != str(start) or row["date_stop"] != str(end - timedelta(days=1)):
+                    raise ValueError("Unexpected dates in London Meta totals")
+                total = metrics(row["spend"], row["impressions"], row["clicks"])
+            else:
+                # A successful, empty unsegmented Insights response has no reported activity.
+                total = (Decimal(0), 0, 0)
+            reconcile_meta_period(rows, start, end, total)
             start = end
     return first, rows, purchases
 
