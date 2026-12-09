@@ -471,10 +471,13 @@ class GoogleSheetsService:
             )
         return response.json()
 
-    def list_tab_titles(self) -> List[str]:
+    def _tab_properties(self) -> List[dict]:
         response = self.session.get(self.base_url, timeout=30)
         payload = self._json_response(response, "metadata request")
-        return [sheet["properties"]["title"] for sheet in payload.get("sheets", [])]
+        return [sheet["properties"] for sheet in payload.get("sheets", [])]
+
+    def list_tab_titles(self) -> List[str]:
+        return [properties["title"] for properties in self._tab_properties()]
 
     def _read_tab_rows(self, tab_name: str) -> List[List[object]]:
         range_name = quote(_quoted_range(tab_name, "A1:AZ400"), safe="")
@@ -491,9 +494,14 @@ class GoogleSheetsService:
 
     def read_mtd_summary(self, report_date: date) -> Dict[str, str]:
         """Read displayed MTD totals from the matching monthly pacing tab."""
-        tab_name = select_budget_pacing_tab(self.list_tab_titles(), report_date)
+        tabs = {tab["title"]: tab["sheetId"] for tab in self._tab_properties()}
+        tab_name = select_budget_pacing_tab(tabs, report_date)
         rows = self._read_tab_rows(tab_name)
         summary = extract_mtd_summary(rows)
+        summary["pacing_sheet_url"] = (
+            f"https://docs.google.com/spreadsheets/d/{self.spreadsheet_id}/edit"
+            f"#gid={tabs[tab_name]}"
+        )
         row_number = locate_actual_pacing_row(rows, report_date)
         row = rows[row_number - 1]
         if len(row) > 23 and str(row[23]).strip():

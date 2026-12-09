@@ -7,6 +7,11 @@ from urllib.parse import urlparse
 import requests
 
 
+def uses_net_shopify_sales(report_date: date) -> bool:
+    """Return whether this reporting month uses Shopify Net Sales."""
+    return report_date.year == 2026 and report_date.month in (11, 12)
+
+
 class ShopifyApiError(RuntimeError):
     """Raised when Shopify store discovery or authentication fails."""
 
@@ -124,10 +129,10 @@ class ShopifyService:
         return rows[0] if rows else {}
 
     def fetch_daily_revenue(self, report_date: date) -> tuple:
-        """Use Net Sales for November 2026 only; retain other months' basis."""
+        """Fetch whole-store and RO system revenue on the same sales basis."""
         access_token = self.refresh_access_token()
         day = report_date.isoformat()
-        field = 'net_sales' if (report_date.year, report_date.month) == (2026, 11) else 'total_sales'
+        field = "net_sales" if uses_net_shopify_sales(report_date) else "total_sales"
         total = self._shopifyql(
             access_token,
             f"FROM sales SHOW {field} SINCE {day} UNTIL {day}",

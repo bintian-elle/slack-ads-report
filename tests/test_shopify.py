@@ -48,6 +48,18 @@ class ShopifyServiceTests(unittest.TestCase):
         for call in service._shopifyql.call_args_list:
             self.assertIn('SHOW net_sales', call.args[1])
 
+    def test_december_2026_uses_net_sales_and_keeps_ro_system_filter(self):
+        service = ShopifyService('example.myshopify.com', 'client', 'secret')
+        service.refresh_access_token = Mock(return_value='token')
+        service._shopifyql = Mock(side_effect=[{'net_sales': '100.00'},
+                                               {'net_sales': '70.00'}])
+        self.assertEqual(service.fetch_daily_revenue(date(2026, 12, 8)),
+                         (Decimal('100.00'), Decimal('70.00')))
+        queries = [call.args[1] for call in service._shopifyql.call_args_list]
+        self.assertTrue(all('SHOW net_sales' in query for query in queries))
+        self.assertNotIn('WHERE', queries[0])
+        self.assertIn("product_variant_sku CONTAINS 'A-JSJ'", queries[1])
+
     def test_fetches_total_and_ro_system_revenue(self):
         service = ShopifyService("example.myshopify.com", "client", "secret")
         service.refresh_access_token = Mock(return_value="token")

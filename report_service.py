@@ -8,6 +8,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
+from shopify_service import uses_net_shopify_sales
+
 
 CAMPAIGN_TYPE_NAMES: Dict[str, str] = {
     "Search": "Google Search",
@@ -486,10 +488,12 @@ def format_slack_report(
         target = mtd_summary.get('monthly_revenue_target')
         label = f'Avg Daily Revenue to Hit {target}' if target else 'Avg Daily Revenue to Hit'
         lines.append(f"• *{label}:* {mtd_summary['avg_daily_revenue_to_hit']}")
-    if (report_date.year, report_date.month) == (2026, 11):
+    if uses_net_shopify_sales(report_date):
         lines = [line.replace('*Total Revenue:*', '*Net Revenue:*')
                  .replace('*RO system Revenue:*', '*RO system Net Revenue:*')
                  .replace('*MTD Total Revenue:*', '*MTD Net Revenue:*')
                  .replace('*MTD Total Revenue Pacing:*', '*MTD Net Revenue Pacing:*')
                  for line in lines]
+    if mtd_summary and (pacing_url := mtd_summary.get("pacing_sheet_url")):
+        lines.append(f"<{pacing_url}|Pacing Sheet>")
     return "\n".join(lines)
