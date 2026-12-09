@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update only the London tracker, then deliver a private Slack preview."""
+"""Update the London tracker, then post to the Biceek Slack channel."""
 import argparse
 from copy import copy
 from datetime import date, datetime, timedelta
@@ -203,27 +203,36 @@ def update_sheet(config, rows):
             raise RuntimeError(f"London Sheets verification failed at row {row}, column {col+1}")
 
 
+def require_formal_sent(day, state_dir):
+    try:
+        state = json.loads((state_dir / f"{day}.json").read_text())
+    except FileNotFoundError:
+        state = {}
+    if state.get("status") != "sent" or not state.get("ts"):
+        raise RuntimeError(f"Waiting for the formal Biceek report for {day}")
+
+
 def deliver(config, day, payload, state_dir):
-    from daily import BOT_USER, RECIPIENT, Slack, SlackFailure, atomic, read_json
+    from daily import BOT_USER, CHANNEL, Slack, SlackFailure, atomic, read_json
 
     state_path = state_dir / f"{day}.json"
     state = read_json(state_path, {})
     if state.get("status") == "sent":
         return state["ts"]
     if state:
-        raise RuntimeError("Uncertain private delivery requires reconciliation")
+        raise RuntimeError("Uncertain London delivery requires reconciliation")
     slack = Slack(config["slack_bot_token"])
     if slack.call("auth.test", {}).get("user_id") != BOT_USER:
         raise ValueError("Unexpected London report Slack bot")
     atomic(state_path, {"status": "sending"})
     try:
-        response = slack.call("chat.postMessage", {"channel": RECIPIENT, **payload,
+        response = slack.call("chat.postMessage", {"channel": CHANNEL, **payload,
                                                    "unfurl_links": False, "unfurl_media": False})
     except SlackFailure as error:
         if not error.ambiguous:
             state_path.unlink()
         raise
-    if not response["channel"].startswith("D"):
+    if response["channel"] != CHANNEL:
         raise RuntimeError("Unexpected Slack destination")
     atomic(state_path, {"status": "sent", "ts": response["ts"], "channel": response["channel"]})
     return response["ts"]
@@ -244,6 +253,8 @@ def main():
     state_dir.mkdir(exist_ok=True)
     with (state_dir / "run.lock").open("a") as run_lock:
         fcntl.flock(run_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not (args.preview or args.tracker_only):
+            require_formal_sent(day, DAILY_ROOT / "state")
         google, google_values = google_rows(day)
         start, meta, meta_values = meta_rows(day)
         if start != GOOGLE_START:
@@ -260,7 +271,7 @@ def main():
         update_sheet(config, rows)
         result = {"date": str(day), "rows": len(rows)}
         if not args.tracker_only:
-            result["dm_ts"] = deliver(config, day, payload, state_dir)
+            result["slack_ts"] = deliver(config, day, payload, state_dir)
         print(json.dumps(result))
 
 

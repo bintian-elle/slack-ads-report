@@ -1,8 +1,8 @@
 [Unit]
-Description=Biceek London daily report at 09:00 America/New_York
+Description=Biceek London daily report at 08:30 America/Chicago
 
 [Timer]
-OnCalendar=*-*-* 09:00:00 America/New_York
+OnCalendar=*-*-* 08:30:00 America/Chicago
 AccuracySec=1s
 Persistent=false
 Unit=biceek-london-daily-report.service

@@ -1,9 +1,11 @@
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from report import TITLE, metrics, render, tracker_rows
-from run import reconcile_meta_period
+from run import reconcile_meta_period, require_formal_sent
 from tracker import HEADERS, SHEETS_EPOCH, tracker_updates
 
 
@@ -16,6 +18,20 @@ def sample_grid(start, end):
 
 
 class TrackerTest(unittest.TestCase):
+    def test_only_waits_for_same_date_formal_report(self):
+        day = date(2026, 12, 9)
+        with TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state / "2026-12-08.json").write_text('{"status":"sent","ts":"1.0"}')
+            with self.assertRaisesRegex(RuntimeError, "Waiting for the formal Biceek report"):
+                require_formal_sent(day, state)
+            current = state / f"{day}.json"
+            current.write_text('{"status":"sending","ts":"2.0"}')
+            with self.assertRaises(RuntimeError):
+                require_formal_sent(day, state)
+            current.write_text('{"status":"sent","ts":"2.0"}')
+            require_formal_sent(day, state)
+
     def test_verified_zero_and_missing_meta_remain_distinct(self):
         start = date(2026, 12, 1)
         end = date(2026, 12, 2)

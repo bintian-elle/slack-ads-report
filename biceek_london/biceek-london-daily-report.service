@@ -1,9 +1,9 @@
 [Unit]
-Description=Biceek London tracker and private daily report
+Description=Biceek London tracker and Slack channel daily report
 After=network-online.target
 Wants=network-online.target
-StartLimitIntervalSec=1h
-StartLimitBurst=3
+StartLimitIntervalSec=2h
+StartLimitBurst=13
 
 [Service]
 Type=oneshot
