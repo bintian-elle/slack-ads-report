@@ -46,6 +46,7 @@ def tracker_rows(first, last, google, meta, google_values=None, meta_values=None
 def render(rows, sheet_url):
     day, g, gi, gc, m, mi, mc, total, mtd, _, gr, mr = rows[-1]
     meta = f"{money(m)} | {mi:,} impressions | {mc:,} clicks" if m is not None else "No API row"
+
     def efficiency(value):
         return "—" if value is None else f"{value:.2f}x"
 
@@ -54,25 +55,28 @@ def render(rows, sheet_url):
     meta_mtd = [(row[4], row[11]) for row in month_rows if row[4]]
 
     def weighted_roas(pairs):
+        pairs = [(spend, ratio) for spend, ratio in pairs if spend]
         if not pairs or any(value is None for _, value in pairs):
             return None
         attributed = sum((spend * value for spend, value in pairs), Decimal(0))
         return roas(attributed, sum(spend for spend, _ in pairs))
 
+    separator = "-" * 50
     summary = "\n".join([
-        f"🚲 *{TITLE}*",
-        day,
-        f"*Total Reported Ad Spend:* {money(total)}",
-        f"*Google Ads:* {money(g)} | {gi:,} impressions | {gc:,} clicks | ROAS {efficiency(gr)}",
-        f"*Meta Ads:* {meta} | ROAS {efficiency(mr)}",
-        f"*MTD Spend:* {money(mtd)} | *MTD ROAS:* {efficiency(weighted_roas(google_mtd + meta_mtd))}",
-        f"*Google MTD ROAS:* {efficiency(weighted_roas(google_mtd))} | "
-        f"*Meta MTD ROAS:* {efficiency(weighted_roas(meta_mtd))}",
+        f"🚲 *{TITLE} {day[5:].replace('-', '/')}*",
+        f"*Total Spend:* {money(total)} | *ROAS:* {efficiency(weighted_roas([(g, gr), (m, mr)]))}",
+        separator,
+        f"• *Google Ads Spend:* {money(g)} | {gi:,} impressions | {gc:,} clicks | *ROAS:* {efficiency(gr)}",
+        f"• *Meta Ads Spend:* {meta} | *ROAS:* {efficiency(mr)}",
+        separator,
+        f"*MTD Total Spend:* {money(mtd)} | *ROAS:* {efficiency(weighted_roas(google_mtd + meta_mtd))}",
+        separator,
     ])
+    link = f"<{sheet_url}|Tracker Sheet Link>"
     return {
-        "text": summary + "\n" + sheet_url,
+        "text": summary + "\n" + link,
         "blocks": [
             {"type": "section", "text": {"type": "mrkdwn", "text": summary}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"<{sheet_url}|Tracker · Month to date>"}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": link}},
         ],
     }

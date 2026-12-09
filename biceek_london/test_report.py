@@ -51,7 +51,7 @@ class TrackerTest(unittest.TestCase):
         self.assertIn(TITLE, payload["text"])
         self.assertEqual(len(payload["blocks"]), 2)
         self.assertEqual(payload["blocks"][-1]["text"]["text"],
-                         "<https://docs.google.com/spreadsheets/d/london|Tracker · Month to date>")
+                         "<https://docs.google.com/spreadsheets/d/london|Tracker Sheet Link>")
 
     def test_meta_zero_days_require_matching_account_totals(self):
         first = date(2026, 12, 1)
@@ -65,13 +65,25 @@ class TrackerTest(unittest.TestCase):
         reconcile_meta_period(rows, first, end, totals)
         self.assertEqual(rows[first], (Decimal(0), 0, 0))
 
-    def test_mtd_roas_is_weighted_and_shows_both_platforms(self):
+    def test_report_matches_daily_layout_and_shows_weighted_roas(self):
+        first = date(2026, 12, 1)
         day = date(2026, 12, 2)
-        rows = tracker_rows(day, day, {day: metrics("20", 25, 3)}, {day: metrics("10", 20, 5)},
-                            {day: Decimal("40")}, {day: Decimal("50")})
+        rows = tracker_rows(first, day, {first: metrics("30", 40, 7), day: metrics("20", 25, 3)},
+                            {day: metrics("10", 20, 5)}, {first: Decimal("30"), day: Decimal("40")},
+                            {day: Decimal("50")})
         text = render(rows, "https://docs.google.com/spreadsheets/d/london")["text"]
-        self.assertIn("*MTD Spend:* $30.00 | *MTD ROAS:* 3.00x", text)
-        self.assertIn("*Google MTD ROAS:* 2.00x | *Meta MTD ROAS:* 5.00x", text)
+        separator = "-" * 50
+        self.assertEqual(text.splitlines(), [
+            "🚲 *Biceek Test - London Daily Report 12/02*",
+            "*Total Spend:* $30.00 | *ROAS:* 3.00x",
+            separator,
+            "• *Google Ads Spend:* $20.00 | 25 impressions | 3 clicks | *ROAS:* 2.00x",
+            "• *Meta Ads Spend:* $10.00 | 20 impressions | 5 clicks | *ROAS:* 5.00x",
+            separator,
+            "*MTD Total Spend:* $60.00 | *ROAS:* 2.00x",
+            separator,
+            "<https://docs.google.com/spreadsheets/d/london|Tracker Sheet Link>",
+        ])
 
 
 if __name__ == "__main__":
