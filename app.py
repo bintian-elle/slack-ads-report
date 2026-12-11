@@ -17,6 +17,7 @@ from slack_bolt.adapter.socket_mode import SocketModeHandler
 from bing_service import BingAdsService
 from chatgpt_ads_service import ChatGPTAdsService
 from config import load_settings
+from customer_report import customer_channel, customer_report
 from google_sheets_service import GoogleSheetsService
 from google_ads_sheet_service import GoogleAdsSheetService
 from meta_service import MetaAdsService
@@ -236,6 +237,18 @@ def run_automated_pipeline() -> Path:
         if not slack.send_report(channel_id, report):
             raise RuntimeError('Daily report Slack delivery failed')
 
+    try:
+        target = customer_channel(
+            os.getenv("SLACK_SCHEDULED_CHANNEL_CUSTOMER", ""),
+            settings.scheduled_channel_ids,
+        )
+        if target and not slack.send_report(target, customer_report(report)):
+            raise RuntimeError("Customer Slack delivery failed")
+    except Exception:
+        # Alert separately; retrying the whole pipeline would repost internally.
+        logging.exception("Customer daily report failed for %s", report_date)
+        notify_pipeline_failure("Customer daily report", report_date)
+
     logging.info("Scheduled report pipeline completed: %s", processed_path.name)
     return processed_path
 
@@ -424,6 +437,12 @@ def create_bolt_app() -> App:
         ack()
         try:
             report = load_latest_processed_report()
+            target = customer_channel(
+                os.getenv("SLACK_SCHEDULED_CHANNEL_CUSTOMER", ""),
+                settings.scheduled_channel_ids,
+            )
+            if target == command["channel_id"]:
+                report = customer_report(report)
             delivered = SlackService(settings.slack_bot_token).send_report(
                 command["channel_id"],
                 report,
